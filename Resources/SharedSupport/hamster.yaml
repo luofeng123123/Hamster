@@ -152,7 +152,7 @@ keyboard:
   # 配色方案（色值为 16 进制 BGR 顺序）
   colorSchemas:
     - schemaName: hamster_dark
-      name: 仓・深色／Hamster Dark
+      name: 小海・深色／Xiaohai Dark
       author: Morse <morse.hsiao@gmail.com>
       back_color: 0x28201E # 键盘背景色
       button_back_color: 0x3B302C # 按键背景色
@@ -171,7 +171,7 @@ keyboard:
       comment_text_color: 0xAB998F # 候选栏次选文字 Comment 信息颜色
       label_color: 0x99857A # 候选栏次选序号颜色
     - schemaName: hamster_light
-      name: 仓・浅色／Hamster Light
+      name: 小海・浅色／Xiaohai Light
       author: Morse <morse.hsiao@gmail.com>
       back_color: 0xE0D9D5 # 键盘背景色
       button_back_color: 0xFFFFFF # 按键背景色
@@ -635,7 +635,7 @@ keyboards:
           - action: space
             width: available
             label:
-              loadingText: "仓输入法"
+              loadingText: "小海输入"
               text: "空格"
           - action: character(,)
             label: "，"
@@ -802,7 +802,7 @@ keyboards:
           - action: space
             width: available
             label:
-              loadingText: "仓输入法"
+              loadingText: "小海输入"
               text: "空格"
           - action: character(，)
             label: "，"
