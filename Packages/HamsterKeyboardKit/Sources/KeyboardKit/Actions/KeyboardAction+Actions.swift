@@ -171,6 +171,7 @@ public extension KeyboardAction {
     case .tab: return { $0?.insertRimeKeyCode(XK_Tab) }
     case .url(let url, _): return { $0?.openUrl(url) }
     case .returnLastKeyboard: return { $0?.returnLastKeyboard() }
+    case .oneHandedMode: return { $0?.cycleOneHandedMode() }
     case .cleanSpellingArea: return { $0?.resetInputEngine() }
     case .delimiter: return { $0?.insertText("'") }
     default: return nil
@@ -244,6 +245,7 @@ public extension KeyboardAction {
     case .tab: return { $0?.insertSymbol(Symbol(char: .tab)) }
     case .url(let url, _): return { $0?.openUrl(url) }
     case .returnLastKeyboard: return { $0?.returnLastKeyboard() }
+    case .oneHandedMode: return { $0?.cycleOneHandedMode() }
     case .cleanSpellingArea: return { $0?.resetInputEngine() }
     case .delimiter: return { $0?.insertText("'") }
     default: return nil

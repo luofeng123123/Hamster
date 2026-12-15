@@ -35,6 +35,9 @@ public extension KeyboardAction {
     case .option: return HamsterUIImage.shared.keyboardOption
 //    case .primary(let type): return type.standardButtonImage(for: context.locale)
     case .settings: return HamsterUIImage.shared.keyboardSettings
+    case .oneHandedMode:
+      // 单手模式图标：优先使用系统手势图标，不可用时降级为文字 "单手"
+      return UIImage(systemName: "hand.point.up.left.fill") ?? UIImage(systemName: "hand.point.up.left")
     case .shift(let currentCasing):
       return currentCasing.standardButtonImage
     case .systemImage(_, let imageName, _): return UIImage(systemName: imageName)
@@ -70,6 +73,7 @@ public extension KeyboardAction {
     case .chineseNineGrid(let symbol): return symbol.char
     case .cleanSpellingArea: return "重输"
     case .delimiter: return "分词"
+    case .oneHandedMode: return "单手"
     default: return nil
     }
   }

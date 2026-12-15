@@ -53,6 +53,28 @@ class KeyboardRootView: NibLessView {
   /// 工具栏高度约束
   private var toolbarHeightConstraint: NSLayoutConstraint?
 
+  /// 无工具栏时主键盘约束
+  private var noToolbarConstraints = [NSLayoutConstraint]()
+
+  /// 键盘内容容器：用于单手模式下整体缩放并靠左/靠右显示
+  private lazy var contentView: UIView = {
+    let view = UIView(frame: .zero)
+    view.translatesAutoresizingMaskIntoConstraints = false
+    view.backgroundColor = .clear
+    return view
+  }()
+
+  /// 内容容器水平方向约束
+  private var contentLeadingConstraint: NSLayoutConstraint?
+  private var contentTrailingConstraint: NSLayoutConstraint?
+  private var contentOneHandedWidthConstraint: NSLayoutConstraint?
+
+  /// 当前已应用的单手模式
+  private var currentOneHandedMode: OneHandedMode?
+
+  /// 单手模式下键盘内容宽度占屏幕宽度的比例（与 iOS 内置键盘单手模式接近）
+  private let oneHandedWidthRatio: CGFloat = 0.75
+
   /// 候选文字视图状态
   private var candidateViewState: CandidateBarView.State
 
@@ -229,16 +251,26 @@ class KeyboardRootView: NibLessView {
 
   /// 构建视图层次
   override func constructViewHierarchy() {
+    addSubview(contentView)
     if keyboardContext.enableToolbar {
-      addSubview(toolbarView)
-      addSubview(primaryKeyboardView)
+      contentView.addSubview(toolbarView)
+      contentView.addSubview(primaryKeyboardView)
     } else {
-      addSubview(primaryKeyboardView)
+      contentView.addSubview(primaryKeyboardView)
     }
   }
 
   /// 激活约束
   override func activateViewConstraints() {
+    // 内容容器基础约束：上下撑满根视图，水平方向由单手模式决定
+    contentLeadingConstraint = contentView.leadingAnchor.constraint(equalTo: leadingAnchor)
+    contentTrailingConstraint = contentView.trailingAnchor.constraint(equalTo: trailingAnchor)
+    contentOneHandedWidthConstraint = contentView.widthAnchor.constraint(equalTo: widthAnchor, multiplier: oneHandedWidthRatio)
+    NSLayoutConstraint.activate([
+      contentView.topAnchor.constraint(equalTo: topAnchor),
+      contentView.bottomAnchor.constraint(equalTo: bottomAnchor),
+    ])
+
     if keyboardContext.enableToolbar {
       // 工具栏高度约束，可随配置调整高度
       toolbarHeightConstraint = toolbarView.heightAnchor.constraint(equalToConstant: keyboardContext.heightOfToolbar)
@@ -254,23 +286,27 @@ class KeyboardRootView: NibLessView {
 
       NSLayoutConstraint.activate(toolbarStaticConstraint + toolbarCollapseDynamicConstraints + [toolbarHeightConstraint!])
     } else {
-      NSLayoutConstraint.activate(createNoToolbarConstraints())
+      noToolbarConstraints = createNoToolbarConstraints()
+      NSLayoutConstraint.activate(noToolbarConstraints)
     }
+
+    // 应用持久化的单手模式（无动画）
+    updateOneHandedConstraints(animated: false)
   }
 
   /// 工具栏静态约束（不会发生变动）
   func createToolbarStaticConstraints() -> [NSLayoutConstraint] {
     return [
-      toolbarView.topAnchor.constraint(equalTo: topAnchor),
-      toolbarView.leadingAnchor.constraint(equalTo: leadingAnchor),
-      toolbarView.trailingAnchor.constraint(equalTo: trailingAnchor)
+      toolbarView.topAnchor.constraint(equalTo: contentView.topAnchor),
+      toolbarView.leadingAnchor.constraint(equalTo: contentView.leadingAnchor),
+      toolbarView.trailingAnchor.constraint(equalTo: contentView.trailingAnchor)
     ]
   }
 
   /// 工具栏展开时动态约束
   func createToolbarExpandDynamicConstraints() -> [NSLayoutConstraint] {
     return [
-      toolbarView.bottomAnchor.constraint(equalTo: bottomAnchor)
+      toolbarView.bottomAnchor.constraint(equalTo: contentView.bottomAnchor)
     ]
   }
 
@@ -278,20 +314,63 @@ class KeyboardRootView: NibLessView {
   func createToolbarCollapseDynamicConstraints() -> [NSLayoutConstraint] {
     return [
       primaryKeyboardView.topAnchor.constraint(equalTo: toolbarView.bottomAnchor),
-      primaryKeyboardView.bottomAnchor.constraint(equalTo: bottomAnchor),
-      primaryKeyboardView.leadingAnchor.constraint(equalTo: leadingAnchor),
-      primaryKeyboardView.trailingAnchor.constraint(equalTo: trailingAnchor)
+      primaryKeyboardView.bottomAnchor.constraint(equalTo: contentView.bottomAnchor),
+      primaryKeyboardView.leadingAnchor.constraint(equalTo: contentView.leadingAnchor),
+      primaryKeyboardView.trailingAnchor.constraint(equalTo: contentView.trailingAnchor)
     ]
   }
 
   /// 无工具栏时约束
   func createNoToolbarConstraints() -> [NSLayoutConstraint] {
     return [
-      primaryKeyboardView.topAnchor.constraint(equalTo: topAnchor),
-      primaryKeyboardView.bottomAnchor.constraint(equalTo: bottomAnchor),
-      primaryKeyboardView.leadingAnchor.constraint(equalTo: leadingAnchor),
-      primaryKeyboardView.trailingAnchor.constraint(equalTo: trailingAnchor)
+      primaryKeyboardView.topAnchor.constraint(equalTo: contentView.topAnchor),
+      primaryKeyboardView.bottomAnchor.constraint(equalTo: contentView.bottomAnchor),
+      primaryKeyboardView.leadingAnchor.constraint(equalTo: contentView.leadingAnchor),
+      primaryKeyboardView.trailingAnchor.constraint(equalTo: contentView.trailingAnchor)
     ]
+  }
+
+  // MARK: - 单手模式
+
+  /// 当前实际生效的单手模式（仅 iPhone 竖屏、非浮动键盘时生效）
+  private var activeOneHandedMode: OneHandedMode {
+    guard keyboardContext.deviceType == .phone,
+          keyboardContext.interfaceOrientation.isPortrait,
+          !keyboardContext.isKeyboardFloating else { return .none }
+    return keyboardContext.oneHandedMode
+  }
+
+  /// 根据当前单手模式更新内容容器水平约束
+  /// - 全宽：leading + trailing
+  /// - 靠左（左手模式）：leading + 宽度 75%
+  /// - 靠右（右手模式）：trailing + 宽度 75%
+  func updateOneHandedConstraints(animated: Bool) {
+    guard let leading = contentLeadingConstraint,
+          let trailing = contentTrailingConstraint,
+          let width = contentOneHandedWidthConstraint else { return }
+
+    let mode = activeOneHandedMode
+    let applyConstraints = {
+      NSLayoutConstraint.deactivate([leading, trailing, width])
+      switch mode {
+      case .none:
+        NSLayoutConstraint.activate([leading, trailing])
+      case .left:
+        NSLayoutConstraint.activate([leading, width])
+      case .right:
+        NSLayoutConstraint.activate([trailing, width])
+      }
+    }
+
+    applyConstraints()
+
+    if animated, mode != currentOneHandedMode {
+      UIView.animate(withDuration: 0.25, delay: 0, options: [.curveEaseInOut, .allowUserInteraction]) {
+        self.layoutIfNeeded()
+      }
+    }
+
+    currentOneHandedMode = mode
   }
 
   func combine() {
@@ -330,6 +409,16 @@ class KeyboardRootView: NibLessView {
         guard $0 != self.interfaceOrientation else { return }
         self.interfaceOrientation = $0
         self.primaryKeyboardView.setNeedsLayout()
+        // 横屏 / 竖屏切换时重新计算单手模式（仅竖屏生效）
+        self.updateOneHandedConstraints(animated: false)
+      }
+      .store(in: &subscriptions)
+
+    // 单手模式切换（关闭 / 靠左 / 靠右）
+    keyboardContext.$oneHandedMode
+      .receive(on: DispatchQueue.main)
+      .sink { [weak self] _ in
+        self?.updateOneHandedConstraints(animated: true)
       }
       .store(in: &subscriptions)
 
@@ -368,7 +457,7 @@ class KeyboardRootView: NibLessView {
           primaryKeyboardView.removeFromSuperview()
 
           primaryKeyboardView = keyboardView
-          addSubview(primaryKeyboardView)
+          contentView.addSubview(primaryKeyboardView)
 
           // 工具栏收缩时约束
           toolbarCollapseDynamicConstraints = createToolbarCollapseDynamicConstraints()
@@ -378,11 +467,12 @@ class KeyboardRootView: NibLessView {
 
           NSLayoutConstraint.activate(toolbarCollapseDynamicConstraints)
         } else {
-          NSLayoutConstraint.deactivate(constraints)
+          NSLayoutConstraint.deactivate(noToolbarConstraints)
           primaryKeyboardView.removeFromSuperview()
           primaryKeyboardView = keyboardView
-          addSubview(primaryKeyboardView)
-          NSLayoutConstraint.activate(createNoToolbarConstraints())
+          contentView.addSubview(primaryKeyboardView)
+          noToolbarConstraints = createNoToolbarConstraints()
+          NSLayoutConstraint.activate(noToolbarConstraints)
         }
       }
       .store(in: &subscriptions)
@@ -400,7 +490,7 @@ class KeyboardRootView: NibLessView {
     if candidateViewState.isCollapse() {
       // 键盘显示
       toolbarHeightConstraint?.constant = keyboardContext.heightOfToolbar
-      addSubview(primaryKeyboardView)
+      contentView.addSubview(primaryKeyboardView)
       NSLayoutConstraint.deactivate(toolbarExpandDynamicConstraints)
       NSLayoutConstraint.activate(toolbarCollapseDynamicConstraints)
     } else {

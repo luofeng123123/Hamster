@@ -247,6 +247,22 @@ public class KeyboardContext: ObservableObject {
   @Published
   public var candidatesViewState: CandidateBarView.State = .collapse
 
+  /// 单手模式存储 Key
+  private static let oneHandedModeUserDefaultsKey = "com.ihsiao.apps.hamster.keyboard.oneHandedMode"
+
+  /// 单手模式（关闭 / 靠左 / 靠右），持久化在键盘扩展的 UserDefaults 中，下次弹出键盘时保持
+  @Published
+  public var oneHandedMode: OneHandedMode = {
+    guard let raw = UserDefaults.standard.string(forKey: KeyboardContext.oneHandedModeUserDefaultsKey),
+          let mode = OneHandedMode(rawValue: raw) else { return .none }
+    return mode
+  }() {
+    didSet {
+      guard oldValue != oneHandedMode else { return }
+      UserDefaults.standard.set(oneHandedMode.rawValue, forKey: KeyboardContext.oneHandedModeUserDefaultsKey)
+    }
+  }
+
   /**
    Hamster 应用配置
    */
@@ -671,6 +687,22 @@ public extension KeyboardContext {
     }
     keyboardType = type
     keyboardTypeSubject.send(type)
+  }
+
+  /// 切换单手模式：关闭 -> 左手（靠左） -> 右手（靠右） -> 关闭
+  func cycleOneHandedMode() {
+    oneHandedMode = oneHandedMode.next
+  }
+
+  /// 设置单手模式
+  func setOneHandedMode(_ mode: OneHandedMode) {
+    oneHandedMode = mode
+  }
+
+  /// 当前是否应启用单手布局（仅 iPhone 竖屏且非浮动键盘时生效）
+  var isOneHandedLayoutEnabled: Bool {
+    guard deviceType == .phone, interfaceOrientation.isPortrait, !isKeyboardFloating else { return false }
+    return oneHandedMode.isEnabled
   }
 
   /// 返回主键盘

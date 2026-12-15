@@ -608,6 +608,11 @@ open class KeyboardInputViewController: UIInputViewController, KeyboardControlle
     keyboardContext.setKeyboardType(keyboardContext.returnKeyboardType())
   }
 
+  /// 切换单手模式：关闭 -> 左手（靠左） -> 右手（靠右） -> 关闭
+  open func cycleOneHandedMode() {
+    keyboardContext.cycleOneHandedMode()
+  }
+
   // MARK: - Syncing
 
   /**

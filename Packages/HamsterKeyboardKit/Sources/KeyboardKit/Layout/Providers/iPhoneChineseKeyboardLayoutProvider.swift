@@ -50,10 +50,13 @@ open class iPhoneChineseKeyboardLayoutProvider: SystemKeyboardLayoutProvider {
    根据提供的 `context`、`row` 和行中 `index` 获取某个 `action` 的键盘布局 item 的宽度。
    */
   override open func itemSizeWidth(for action: KeyboardAction, row: Int, index: Int, context: KeyboardContext, actions: KeyboardActionRows) -> KeyboardLayoutItemWidth {
+    // 底行是否包含单手模式按键（包含时底行系统键需要收窄，为空格键留出空间）
+    let hasOneHandedKey = row == actions.count - 1 && actions[row].contains(.oneHandedMode)
     switch action {
     // case context.keyboardDictationReplacement: return bottomSystemButtonWidth(for: context)
     case .character, .symbol: return isLastNumericInputRow(row, for: context) ? lastSymbolicInputWidth(for: context) : .input
     case .backspace: return lowerSystemButtonWidth(for: context)
+    case .oneHandedMode: return oneHandedButtonWidth(for: context)
     case .keyboardType(let type):
       /// 中文主键盘的最后一行第一个键
       if row == 3 && actions[row].count == 3 {
@@ -62,12 +65,16 @@ open class iPhoneChineseKeyboardLayoutProvider: SystemKeyboardLayoutProvider {
       if row == 3 && actions[row].count == 4 && type.isNumber {
         return smallBottomWidth(for: context)
       }
+      if hasOneHandedKey { return bottomCompactSystemButtonWidth(for: context) }
       return bottomSystemButtonWidth(for: context)
-    case .nextKeyboard: return bottomSystemButtonWidth(for: context)
+    case .nextKeyboard:
+      if hasOneHandedKey { return bottomCompactSystemButtonWidth(for: context) }
+      return bottomSystemButtonWidth(for: context)
     case .primary:
       if row == 3 && actions[row].count == 3 {
         return largeBottomWidth(for: context)
       }
+      if hasOneHandedKey { return bottomCompactPrimaryButtonWidth(for: context) }
       return smallBottomWidth(for: context)
     case .shift: return lowerSystemButtonWidth(for: context)
     default: return .available
@@ -216,6 +223,12 @@ open class iPhoneChineseKeyboardLayoutProvider: SystemKeyboardLayoutProvider {
 //    if context.textDocumentProxy.returnKeyType == .go {
 //      result.append(.symbol(.init(char: ".")))
 //    }
+
+    // 单手模式按键（仅 iPhone 竖屏的中文主键盘显示）
+    if context.deviceType == .phone, context.interfaceOrientation.isPortrait, context.keyboardType.isChinesePrimaryKeyboard {
+      result.append(.oneHandedMode)
+    }
+
     result.append(keyboardReturnAction(for: context))
     return result
   }
@@ -227,6 +240,21 @@ open class iPhoneChineseKeyboardLayoutProvider: SystemKeyboardLayoutProvider {
    */
   open func bottomSystemButtonWidth(for context: KeyboardContext) -> KeyboardLayoutItemWidth {
     .percentage(isPortrait(context) ? 0.123 : 0.095)
+  }
+
+  /// 单手模式按键宽度
+  open func oneHandedButtonWidth(for context: KeyboardContext) -> KeyboardLayoutItemWidth {
+    .percentage(0.095)
+  }
+
+  /// 底行存在单手模式按键时，其他小系统按键的宽度
+  open func bottomCompactSystemButtonWidth(for context: KeyboardContext) -> KeyboardLayoutItemWidth {
+    .percentage(0.108)
+  }
+
+  /// 底行存在单手模式按键时，Return 按键的宽度
+  open func bottomCompactPrimaryButtonWidth(for context: KeyboardContext) -> KeyboardLayoutItemWidth {
+    .percentage(isPortrait(context) ? 0.17 : 0.13)
   }
 
   /**

@@ -155,6 +155,9 @@ public enum KeyboardAction: Codable, Hashable {
   /// 返回上一个键盘
   case returnLastKeyboard
 
+  /// 单手模式：切换 关闭 / 左手（靠左） / 右手（靠右）
+  case oneHandedMode
+
   /// 中文九宫格
   case chineseNineGrid(Symbol)
 
@@ -202,6 +205,7 @@ public enum KeyboardAction: Codable, Hashable {
     case .symbol(let ls): hasher.combine("symbol(\(ls.char))")
     case .symbolOfDark(let ls): hasher.combine("symbolOfDark(\(ls.char))")
     case .returnLastKeyboard: hasher.combine("returnLastKeyboard")
+    case .oneHandedMode: hasher.combine("oneHandedMode")
     case .chineseNineGrid(let ls): hasher.combine("chineseNineGrid(\(ls.char))")
     case .cleanSpellingArea: hasher.combine("cleanSpellingArea")
     case .delimiter: hasher.combine("delimiter")
@@ -247,6 +251,7 @@ public enum KeyboardAction: Codable, Hashable {
     case (.symbol(let ls), .symbol(let rs)): return ls.char == rs.char
     case (.symbolOfDark(let ls), .symbolOfDark(let rs)): return ls.char == rs.char
     case (.returnLastKeyboard, .returnLastKeyboard): return true
+    case (.oneHandedMode, .oneHandedMode): return true
     case (.chineseNineGrid(let ls), .chineseNineGrid(let rs)): return ls.char == rs.char
     case (.cleanSpellingArea, .cleanSpellingArea): return true
     case (.delimiter, .delimiter): return true
@@ -430,6 +435,7 @@ public extension KeyboardAction {
     case .settings: return true
     case .tab: return true
     case .returnLastKeyboard: return true
+    case .oneHandedMode: return true
     default: return false
     }
   }

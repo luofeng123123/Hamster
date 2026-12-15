@@ -1,4 +1,5 @@
-name: Build Test
+name: Build iOS
+
 on:
   push:
     branches:
@@ -6,44 +7,98 @@ on:
   pull_request:
     branches:
       - main
+  workflow_dispatch:
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
 
 jobs:
   build:
-    runs-on: macos-13
+    runs-on: macos-15
+    timeout-minutes: 120
     steps:
       - name: Checkout
-        uses: actions/checkout@v3
+        uses: actions/checkout@v4
         with:
-          submodules: true
+          submodules: recursive
 
-      - name: Download Frameworks
-        uses: robinraju/release-downloader@v1.7
-        with:
-          repository: "imfuxiao/LibrimeKit"
-          latest: true
-          fileName: "Frameworks.tgz"
+      - name: Show Xcode version
+        run: xcodebuild -version
 
-      - name: Un-tar Frameworks
-        run: |
-          tar -xzf Frameworks.tgz -C Frameworks/..
-
+      # 构建共享配置与内置输入方案（SharedSupport.zip / wanxiang-mini.zip）
       - name: Build Schemas
-        run: |
-          make schema
+        run: make schema
 
-      - name: Select Xcode
-        run: sudo xcode-select -s "/Applications/Xcode_15.0.1.app"
-
+      # 编译 arm64 真机包（不签名），完整日志写入 build.log，失败时回显末尾日志
       - name: Compile
         run: |
-          xcodebuild archive -archivePath "Hamster" -scheme "Hamster" -sdk "iphoneos" -arch arm64 -configuration Release CODE_SIGNING_ALLOWED=NO
-          BUILT_PATH=$(find Hamster.xcarchive -name '*.app' -type d | head -1)
-          find "$BUILT_PATH" -type d -path '*/Frameworks/*.dylib' -exec codesign --force --sign - --timestamp=none \{\} \;
-          codesign --force --sign - --entitlements "Hamster/Hamster.entitlements" --timestamp=none "$BUILT_PATH"
-          tar -acf Hamster.xcarchive.tgz Hamster.xcarchive
+          set -o pipefail
+          mkdir -p build
+          xcodebuild archive \
+            -project Hamster.xcodeproj \
+            -scheme Hamster \
+            -sdk iphoneos \
+            -arch arm64 \
+            -configuration Release \
+            -archivePath "$PWD/build/Hamster.xcarchive" \
+            -derivedDataPath "$PWD/build/DerivedData" \
+            CODE_SIGNING_ALLOWED=NO \
+            CODE_SIGNING_REQUIRED=NO \
+            CODE_SIGN_IDENTITY="" \
+            > build.log 2>&1 || { echo "===== xcodebuild failed, last 250 lines ====="; tail -n 250 build.log; exit 1; }
+          tail -n 20 build.log
+
+      # ad-hoc 签名并打包为未签名 IPA（可用 Sideloadly / AltStore / 爱思助手 等自签安装）
+      - name: Package IPA
+        run: |
+          set -euo pipefail
+          APP_PATH="build/Hamster.xcarchive/Products/Applications/Hamster.app"
+          APPEX_PATH="$APP_PATH/PlugIns/HamsterKeyboard.appex"
+
+          # 先对 App / 扩展内嵌的动态库做 ad-hoc 签名
+          find "$APP_PATH" -type f -name '*.dylib' -print0 | while IFS= read -r -d '' dylib; do
+            codesign --force --sign - --timestamp=none "$dylib"
+          done
+
+          # 对键盘扩展做 ad-hoc 签名（带 entitlements）
+          if [ -d "$APPEX_PATH" ]; then
+            codesign --force --sign - --entitlements "HamsterKeyboard/HamsterKeyboard.entitlements" --timestamp=none "$APPEX_PATH"
+          fi
+
+          # 对主 App 做 ad-hoc 签名（带 entitlements）
+          codesign --force --sign - --entitlements "Hamster/Hamster.entitlements" --timestamp=none "$APP_PATH"
+
+          # 打包未签名 IPA
+          rm -rf Payload Hamster-unsigned.ipa
+          mkdir -p Payload
+          cp -R "$APP_PATH" Payload/
+          zip -qry Hamster-unsigned.ipa Payload
+          rm -rf Payload
+
+          # 同时保留 xcarchive 方便自行签名 / 调试
+          tar -acf Hamster.xcarchive.tgz -C build Hamster.xcarchive
+
+          ls -lh Hamster-unsigned.ipa Hamster.xcarchive.tgz
+
+      - name: Upload IPA
+        uses: actions/upload-artifact@v4
+        with:
+          name: Hamster-unsigned-ipa
+          path: Hamster-unsigned.ipa
+          if-no-files-found: error
 
       - name: Upload xcarchive
-        uses: actions/upload-artifact@v3
+        uses: actions/upload-artifact@v4
         with:
           name: Hamster-ios-arm64-xcarchive
           path: Hamster.xcarchive.tgz
+          if-no-files-found: error
+
+      - name: Upload build log
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: build-log
+          path: build.log
+          if-no-files-found: ignore

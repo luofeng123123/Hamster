@@ -152,4 +152,7 @@ public protocol KeyboardController: AnyObject {
 
   /// 返回上一次的键盘
   func returnLastKeyboard()
+
+  /// 切换单手模式：关闭 -> 左手（靠左） -> 右手（靠右） -> 关闭
+  func cycleOneHandedMode()
 }
